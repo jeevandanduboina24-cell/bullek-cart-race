@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Ram and Lakshman Bullock Cart Race</title>
+<meta name="claude:search" content="A 3D bullock cart racing game. You drive the cart pulled by the oxen Ram and Lakshman against three rival carts on a village dirt road, steering around rocks and managing the oxen's stamina.">
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;800&display=swap" rel="stylesheet">
+<style>
+:root{--ink:#3b1d0f;--paper:#fff3d6;--go:#c2255c;--leaf:#2b7a4b;color-scheme:light dark}
+@media (prefers-color-scheme:dark){:root{--ink:#fff3d6;--paper:#2c1a12;color-scheme:dark}}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--paper);color:var(--ink);font-family:'Baloo 2',system-ui,sans-serif}
+canvas{display:block;position:fixed;inset:0}
+.box{position:fixed;background:var(--paper);border:3px solid var(--go);border-radius:12px;padding:6px 14px}
+#hud{top:calc(10px + env(safe-area-inset-top,0px));left:10px;min-width:170px;font-weight:800}
+#bar{height:10px;background:var(--leaf);border-radius:5px}
+#menu{left:50%;top:50%;transform:translate(-50%,-50%);width:min(320px,80vw);text-align:center}
+h1{margin:6px 0;font-size:1.7rem;line-height:1.15}
+button{font:800 1.1rem 'Baloo 2',system-ui,sans-serif;border:0;border-radius:12px;background:var(--go);color:#fff;padding:10px 20px;touch-action:none;user-select:none;-webkit-user-select:none}
+#pad{position:fixed;left:10px;right:10px;bottom:calc(14px + env(safe-area-inset-bottom,0px));display:flex;justify-content:space-between}
+#pad button{min-width:70px;min-height:60px}
+</style>
+</head>
+<body>
+<div id="hud" class="box"><div id="info">Ready</div><div>Energy</div><div id="bar"></div><div>Power</div><div id="pow" style="height:10px;width:0;background:#e08a00;border-radius:5px"></div><div id="say"></div></div>
+<div id="pad"><div><button id="l" aria-label="Steer left">◀</button> <button id="r" aria-label="Steer right">▶</button></div><div><button id="s">Slow</button> <button id="j">Jump</button> <button id="g">Boost (W)</button></div></div>
+<div id="menu" class="box">
+<h1 id="title">Ram and Lakshman Cart Race</h1>
+<p id="msg">Race 800 m against three carts. Steer with ◀ ▶ or the arrow keys. Hold Run! (↑) to sprint and Slow (↓) to brake. Drive over grass so Ram and Lakshman eat and gain power (more speed). Drive into ponds to drink and refill energy; go slow to drink more. Avoid the potholes. Uphill is slower, downhill is faster.</p>
+<p><label>Location <select id="loc" style="font:inherit"><option>Village fields</option><option>River sands</option><option>Sunset hills</option></select></label></p>
+<p><button id="start">Start race</button></p>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const $=id=>document.getElementById(id), T=THREE, FINISH=800;
+const scene=new T.Scene();
+scene.background=new T.Color('#9fd4ee');
+scene.fog=new T.Fog('#9fd4ee',60,160);
+const cam=new T.PerspectiveCamera(60,1,.1,300);
+const ren=new T.WebGLRenderer({antialias:true});
+document.body.prepend(ren.domElement);
+function resize(){ren.setPixelRatio(Math.min(devicePixelRatio,2));ren.setSize(innerWidth,innerHeight);cam.aspect=innerWidth/innerHeight;cam.fov=cam.aspect<1?80:60;cam.updateProjectionMatrix()}
+addEventListener('resize',resize);resize();
+scene.add(new T.HemisphereLight('#ffffff','#7a5a30',.65));
+const sun=new T.DirectionalLight('#ffe2a8',1.3);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);sun.shadow.bias=-.001;
+Object.assign(sun.shadow.camera,{left:-35,right:35,top:35,bottom:-35,far:90});scene.add(sun,sun.target);
+
+const mats={};
+const mat=c=>mats[c]||(mats[c]=new T.MeshStandardMaterial({color:c,roughness:.8}));
+ren.shadowMap.enabled=true;ren.shadowMap.type=T.PCFSoftShadowMap;ren.toneMapping=T.ACESFilmicToneMapping;ren.toneMappingExposure=1.3;
+function add(parent,geo,c,x,y,z){const m=new T.Mesh(geo,mat(c));m.castShadow=m.receiveShadow=true;m.position.set(x,y,z);parent.add(m);return m}
+const box=(p,w,h,d,c,x,y,z)=>add(p,new T.BoxGeometry(w,h,d),c,x,y,z);
+
+const H=d=>1.5*(1-Math.cos(d*Math.PI/50)), slope=d=>.0942*Math.sin(d*Math.PI/50);
+function ground(w,c,y){const g=new T.PlaneGeometry(w,1200,1,480);g.rotateX(-Math.PI/2);g.translate(0,0,-450);const p=g.attributes.position;for(let i=0;i<p.count;i++)p.setY(i,y+H(p.getZ(i)));g.computeVertexNormals();add(scene,g,c,0,0,0).castShadow=false}
+ground(200,'#6fa84a',-.1);ground(40,'#b9824f',0);
+for(let i=0;i<60;i++){const s=i%2?1:-1,z=-i*15.3,y=H(z);
+  box(scene,9,.3,9,i%3?'#7cc242':'#d8c34a',s*49,y,z);
+  if(i%3==0){add(scene,new T.ConeGeometry(1.8,3,9),'#e0b94f',s*31,y+1.5,z)}
+  for(let k=0;k<3;k++){const px=s*(21.5+k%2),pz=z+k*2.2;box(scene,.6,1.3,.4,['#f7f3e8','#c2255c','#1d6fb8'][(i+k)%3],px,H(pz)+.65,pz);add(scene,new T.SphereGeometry(.3,6,5),'#a86b43',px,H(pz)+1.6,pz)}
+}
+for(let i=0;i<40;i++){const s=i%2?1:-1,z=-i*23,y=H(z),x=s*(36+i%3*3);
+  box(scene,7,5,8,['#b5835a','#a8714a','#c99a6b','#d8b98a'][i%4],x,y+2.3,z);
+  add(scene,new T.ConeGeometry(6.4,3,4),'#c9a24a',x,y+6.3,z).rotation.y=Math.PI/4;
+  box(scene,.2,2.6,1.6,'#4a2a16',x-s*3.55,y+1.3,z);
+  for(const w of[-2.5,2.5])box(scene,.2,1.2,1.2,'#2d4a63',x-s*3.55,y+2.8,z+w);
+}
+for(let i=0;i<30;i++){const c=add(scene,new T.SphereGeometry(4,8,6),'#ffffff',(i%2?1:-1)*(20+i*13%40),28+i%4*3,-i*32);c.scale.set(2,.5,1);c.castShadow=false}
+for(let z=0;z>-920;z-=9)for(const s of[-1,1]){
+  const x=s*(24+Math.random()*6);
+  const y=H(z), k=.8+Math.random()*.6;
+  box(scene,.7,4*k,.7,'#7b5233',x,y+2*k,z);
+  ['#236b30','#2f8a3c','#48a847'].forEach((c,i)=>add(scene,new T.ConeGeometry((2.8-i*.7)*k,2.6*k,8),c,x,y+(4+i*1.4)*k,z));
+  box(scene,.2,1,.2,'#fff3d6',s*20.5,H(z+4)+.5,z+4);
+}
+for(let x=-19;x<=19;x+=2)box(scene,2,.05,2,x%4?'#ffffff':'#222222',x,.08,-FINISH);
+for(const x of[-21,21])box(scene,.5,9,.5,'#c2255c',x,4.5,-FINISH);
+box(scene,42,1.5,.3,'#f2b705',0,9,-FINISH);
+
+function label(text){
+  const c=document.createElement('canvas');c.width=256;c.height=64;
+  const g=c.getContext('2d');g.fillStyle='#fff3d6';g.fillRect(0,0,256,64);
+  g.fillStyle='#3b1d0f';g.font='bold 38px sans-serif';g.textAlign='center';g.fillText(text,128,46);
+  const s=new T.Sprite(new T.SpriteMaterial({map:new T.CanvasTexture(c)}));s.scale.set(1.5,.38,1);return s;
+}
+function makeCart(cloth,ox,names){
+  const g=new T.Group(), legs=[], wheels=[];
+  [-.85,.85].forEach((x,i)=>{
+    const oxColor=Array.isArray(ox)?ox[i]:ox;
+    add(g,new T.SphereGeometry(.38,8,6),oxColor,x,1.95,-3);
+    box(g,.8,.12,.12,'#f2b705',x,1.55,-3.6);
+    add(g,new T.SphereGeometry(.13,6,5),'#ffd34d',x,1.3,-3.65);
+    box(g,.9,.9,1.9,oxColor,x,1.35,-2.6);
+    box(g,.7,.5,.6,oxColor,x,1.95,-1.95-1.2);
+    box(g,.55,.6,.7,oxColor,x,1.75,-3.8);
+    for(const s of[-1,1]){const h=add(g,new T.ConeGeometry(.09,.7,6),i?'#1d6fb8':'#c2255c',x+s*.3,2.35,-3.8);h.rotation.z=-s*.5}
+    box(g,.95,.2,.9,cloth,x,1.85,-2.4);
+    for(const lx of[-.3,.3])for(const lz of[-3.3,-1.9])legs.push(box(g,.22,1,.22,oxColor,x+lx,.5,lz));
+    if(names){const n=label(names[i]);n.position.set(x*1.15,3.1,-3.4);g.add(n)}
+  });
+  box(g,2.8,.15,.2,'#5a3418',0,2,-3);
+  box(g,.18,.18,3,'#5a3418',0,1.3,-.8);
+  box(g,2,.25,2,'#8a5427',0,1.3,1.3);
+  for(const s of[-1,1]){
+    box(g,.12,.6,2,cloth,s,1.7,1.3);
+    const w=new T.Group();w.position.set(s*1.3,1,1.3);g.add(w);wheels.push(w);
+    const rim=add(w,new T.TorusGeometry(.95,.15,6,18),cloth,0,0,0);rim.rotation.y=Math.PI/2;
+    box(w,.35,.35,.35,'#f2b705',0,0,0);
+    for(let k=0;k<4;k++)box(w,.1,1.8,.1,'#8a5427',0,0,0).rotation.x=k*Math.PI/4;
+  }
+  box(g,.7,.6,.6,'#f7f3e8',0,1.75,1.2);box(g,.75,.8,.5,cloth,0,2.4,1.2);box(g,.2,.85,.55,'#c2255c',.25,2.42,1.2);
+  for(const s of[-1,1])box(g,.18,.18,.8,'#a86b43',s*.45,2.5,.85);
+  add(g,new T.SphereGeometry(.3,10,8),'#a86b43',0,3.08,1.2);box(g,.34,.07,.08,'#222222',0,2.98,.91);
+  add(g,new T.TorusGeometry(.26,.14,6,12),'#ff8c1a',0,3.3,1.2).rotation.x=Math.PI/2;add(g,new T.SphereGeometry(.22,8,6),'#ff8c1a',0,3.38,1.2);
+  box(g,.06,.06,1.8,'#5a3418',.5,2.8,.2).rotation.x=.4;
+  for(const s of[-1,1]){
+    box(g,.16,.14,2.3,'#f2b705',s,2.05,1.3);
+    for(let k=0;k<5;k++)add(g,new T.SphereGeometry(.13,6,5),k%2?'#ff8c1a':'#ffd21a',s*1.08,1.75,.5+k*.4);
+    box(g,.08,1.8,.08,'#5a3418',s,2.4,2.25);
+    box(g,.05,.45,.7,cloth,s,3.05,2.6);
+  }
+  scene.add(g);return{g,legs,wheels};
+}
+
+const me=makeCart('#7b2cbf',['#a0522d','#fbf7ee'],['Ram','Lakshman']);
+const cols=['#1d6fb8','#2b7a4b','#f2b705','#c2255c','#d9641e'], oxen=['#6b4a35','#c9b8a0','#4a4440','#8a5a3a','#e8e0d0'];
+const rivals=[...Array(15).keys()].filter(k=>k!==12).map(k=>Object.assign(makeCart(cols[k%5],oxen[(k+k/5|0)%5]),{x:(k%5-2)*5.5,start:(2-(k/5|0))*7,pace:15+(k*7%14)*.18}));
+rivals.forEach(r=>r.g.traverse(m=>m.castShadow=false));
+const rocks=[];
+for(let i=0;i<45;i++){const r=add(scene,new T.CylinderGeometry(1.2,1.2,.08,9),'#6b4324',0,0,0);add(r,new T.CylinderGeometry(.8,.8,.1,9),'#3a2210',0,.01,0);rocks.push(r)}
+
+const grass=[],ponds=[];
+for(let i=0;i<18;i++){const g=new T.Group();for(let k=0;k<14;k++)add(g,new T.ConeGeometry(.22,1.1,5),k%2?'#4fc23a':'#2e9a2a',Math.random()*2-1,.55,Math.random()*2-1);scene.add(g);grass.push(g)}
+for(let i=0;i<7;i++){const p=add(scene,new T.CylinderGeometry(3.6,3.6,.1,24),'#2a8fd0',0,.2,0);add(p,new T.TorusGeometry(3.6,.25,5,24),'#d9c08a',0,0,0).rotation.x=Math.PI/2;for(let k=0;k<5;k++)add(p,new T.CylinderGeometry(.45,.45,.05,8),'#3f9b45',Math.random()*4-2,.08,Math.random()*4-2);p.scale.z=2;ponds.push(p)}
+let d,x,speed,stamina,time,state='menu',keys={},done,tired,power;
+function reset(){
+  d=0;x=2;speed=0;stamina=100;power=0;time=0;done=0;tired=false;
+  ponds.forEach((p,i)=>p.position.set((i%2?-1:1)*(3+Math.random()*3),.2,-100-i*100));
+  grass.forEach((g,i)=>{g.position.set((i*7%5-2)*5.5,H(60+i*40),-60-i*40);g.visible=true});
+  rivals.forEach(r=>{r.d=r.start;r.cx=r.x;r.fin=false;r.top=r.pace+Math.random()*1.2});
+  rocks.forEach((r,i)=>{r.position.set((Math.floor(Math.random()*5)-2)*5.5,H(40+i*16.5)+.08,-40-i*16.5);r.rotation.x=Math.atan(slope(40+i*16.5));r.hit=false;r.visible=!ponds.some(p=>Math.abs(p.position.z-r.position.z)<10)});
+}
+reset();
+const themes=[['#9fd4ee','#6fa84a','#b9824f','#236b30','#2f8a3c','#48a847'],['#cfeefa','#e6cf8f','#c9a46a','#3d7a2a','#579a35','#7ab648'],['#f59a6b','#8a6a3a','#9c4f32','#3f4f2a','#5d6b2c','#86842f']];
+$('loc').onchange=()=>{const t=themes[$('loc').selectedIndex];scene.background.set(t[0]);scene.fog.color.set(t[0]);['#6fa84a','#b9824f','#236b30','#2f8a3c','#48a847'].forEach((k,i)=>mats[k].color.set(t[i+1]))};
+$('loc').onchange();
+let lane=0,jy=0,vy=0,coins=0;
+const gold=[],bars=[];
+for(let i=0;i<90;i++){const c=add(scene,new T.CylinderGeometry(.55,.55,.14,14),'#ffcf1a',0,0,0);c.rotation.x=Math.PI/2;gold.push(c)}
+for(let i=0;i<14;i++){const b=new T.Group();box(b,3.8,.5,.4,'#8a5427',0,1.1,0);box(b,.3,1.2,.3,'#5a3418',-1.6,.6,0);box(b,.3,1.2,.3,'#5a3418',1.6,.6,0);scene.add(b);bars.push(b)}
+const rl=()=>(Math.floor(Math.random()*5)-2)*5.5;
+function extras(){lane=0;x=0;jy=vy=coins=0;let l=0;
+  gold.forEach((c,i)=>{if(i%5==0)l=rl();const at=30+i*8.4;c.position.set(l,H(at)+1.4,-at);c.visible=true});
+  bars.forEach((b,i)=>{const at=90+i*50;b.position.set(rl(),H(at),-at);b.hit=false});}
+extras();
+function act(k){if(state!=='race')return;if(k==='l')lane=Math.max(-2,lane-1);if(k==='r')lane=Math.min(2,lane+1);if(k==='j'&&jy===0)vy=12}
+let sx,sy;
+ren.domElement.style.touchAction='none';
+ren.domElement.onpointerdown=e=>{sx=e.clientX;sy=e.clientY};
+ren.domElement.onpointerup=e=>{const a=e.clientX-sx,b=e.clientY-sy;if(Math.abs(a)>40&&Math.abs(a)>Math.abs(b))act(a<0?'l':'r');else if(b<-40)act('j')};
+$('msg').textContent='Race 800 m against 14 carts in five lanes. The first three win village prizes! A and D (or ← →, or swipe) change lane. Space, ↑ or swipe up jumps. Hold W to boost and S to slow. Collect coins, jump the barriers and potholes, eat grass for power and drink at ponds for energy.';
+$('start').onclick=()=>{reset();extras();state='race';$('menu').hidden=true};
+const map={ArrowLeft:'l',ArrowRight:'r',ArrowUp:'j',' ':'j',ArrowDown:'s',a:'l',A:'l',d:'r',D:'r',w:'g',W:'g',s:'s',S:'s'};
+addEventListener('keydown',e=>{if(map[e.key]&&state==='race'){if(!e.repeat)act(map[e.key]);keys[map[e.key]]=1;e.preventDefault()}});
+addEventListener('keyup',e=>{if(map[e.key])keys[map[e.key]]=0});
+for(const k of['l','r','g','s','j'])for(const ev of['pointerdown','pointerup','pointercancel','pointerleave'])
+  $(k).addEventListener(ev,()=>{keys[k]=ev==='pointerdown'?1:0;if(ev==='pointerdown')act(k)});
+addEventListener('blur',()=>keys={});
+
+function animate(c,dist,cx,v){
+  c.g.position.set(cx,H(dist)+Math.abs(Math.sin(dist*2))*.07,-dist);c.g.rotation.x=Math.atan(slope(dist));
+  c.legs.forEach((l,i)=>l.rotation.x=v>1?Math.sin(dist*2.4+i*1.7)*.5:0);
+  c.wheels.forEach(w=>w.rotation.x=-dist/.9);
+}
+const ordinal=n=>n+(['th','st','nd','rd'][n]||'th');
+let last=performance.now();
+function loop(now){
+  const dt=Math.min((now-last)/1000,.05);last=now;
+  if(state==='race'){
+    time+=dt;
+    if(stamina<=1)tired=true;
+    if(stamina>30)tired=false;
+    const run=keys.g&&!tired;
+    stamina=Math.max(0,Math.min(100,stamina+(run?-20:5)*dt));
+    power=Math.max(0,power-4*dt);
+    let say=tired?'Oxen are tired':'';
+    for(const p of ponds)if(Math.hypot(p.position.x-x,(-p.position.z-d)/2)<3.8){stamina=Math.min(100,stamina+35*dt);say='Drinking water'}
+    for(const g of grass)if(g.visible&&Math.abs(-g.position.z-d-2)<2.5&&Math.abs(g.position.x-x)<2.4){g.visible=false;power=Math.min(100,power+40);say='Eating grass'}
+    if(say)$('say').textContent=say,$('say').dataset.t=time;else if(time-$('say').dataset.t>1)$('say').textContent='';
+    speed+=((keys.s?7:(tired?10:run?28:14)+power*.04)-speed)*dt*1.5;
+    $('pow').style.width=power+'%';
+    d+=speed*(1-slope(d)*1.5)*dt;
+    x+=(lane*5.5-x)*Math.min(1,dt*10);
+    vy-=32*dt;jy=Math.max(0,jy+vy*dt);if(jy===0)vy=0;
+    for(const c of gold){c.rotation.z+=dt*4;if(c.visible&&Math.abs(-c.position.z-d-2)<2.5&&Math.abs(c.position.x-x)<2){c.visible=false;coins++}}
+    for(const b of bars){const a=-b.position.z-d;if(!b.hit&&a>-1&&a<4&&Math.abs(b.position.x-x)<2.5&&jy<1){b.hit=true;speed=4;$('say').textContent='Hit a barrier!';$('say').dataset.t=time}}
+    for(const r of rocks){
+      const ahead=-r.position.z-d;
+      if(r.visible&&!r.hit&&jy<.5&&ahead>-1&&ahead<4&&Math.abs(r.position.x-x)<2){r.hit=true;speed=6;$('say').textContent='Pothole!';$('say').dataset.t=time}
+    }
+    for(const r of rivals){
+      r.d+=r.top*(1+Math.sin(time*.7+r.x)*.08)*Math.min(1,time/2)*dt;
+      if(Math.abs(r.d-d)<4&&Math.abs(r.cx-x)<2.8)x=Math.max(-9,Math.min(9,x+Math.sign(x-r.cx||1)*6*dt));
+      if(r.d>=FINISH&&!r.fin){r.fin=true;done++}
+    }
+    const place=1+rivals.filter(r=>r.fin||r.d>d).length;
+    $('info').textContent=`${ordinal(place)} of 15, ${Math.max(0,Math.ceil(FINISH-d))} m left, ${coins} coins`;
+    if(d>=FINISH){
+      state='menu';$('menu').hidden=false;
+      $('title').textContent=done?`You finished ${ordinal(done+1)}`:'Ram and Lakshman win!';
+      $('msg').textContent=(['Prize: silver cup, a pair of brass bells and ₹10,000.','Prize: a brass pot and a bag of rice.','Prize: a new turban and cattle fodder.'][done]||'No prize this time. Finish in the top three to win one.')+` Coins: ${coins}. Time: ${time.toFixed(1)} seconds.`;
+      $('start').textContent='Race again';
+    }
+  }
+  $('bar').style.width=stamina+'%';
+  $('bar').style.background=tired?'#c2255c':'#2b7a4b';
+  animate(me,d,x,state==='race'?speed:0);me.g.position.y+=jy;
+  rivals.forEach(r=>animate(r,r.d,r.cx,state==='race'?r.top:0));
+  cam.position.set(x*.7,7+H(d),-d+11);
+  cam.lookAt(x*.85,1+H(d+8),-d-8);
+  sun.position.set(x+18,H(d)+28,-d+10);sun.target.position.set(x,H(d),-d-12);
+  ren.render(scene,cam);
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
